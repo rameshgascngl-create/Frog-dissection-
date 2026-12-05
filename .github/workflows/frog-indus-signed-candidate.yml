@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 8db9a17f6dd7446b466b7d23163e2c602c8c8a13
+          ref: 1f1d68c5d850d9fa9fffd8996434859001da3bfd
           persist-credentials: false
       - name: Validate release continuity and public policy
         env:
@@ -53,15 +53,14 @@ jobs:
           python3 - <<'PY'
           import os, re
           n=os.environ['PREVIOUS_VERSION']
-          assert re.fullmatch(r'[0-9]{1,10}', n) and 0 < int(n) < 20006, 'Previous version must be smaller than 20006'
+          assert re.fullmatch(r'[0-9]{1,10}', n) and 0 < int(n) < 20007, 'Previous version must be smaller than 20007'
           fingerprint=os.environ['PREVIOUS_CERT'].replace(':','').lower()
           assert re.fullmatch(r'[a-f0-9]{64}', fingerprint), 'Supply the previous release certificate SHA-256'
           PY
           policy='https://rameshgascngl-create.github.io/Frog-dissection-/privacy-policy.html'
-          status="$(curl --silent --show-error --location --max-time 45 --output "$RUNNER_TEMP/frog-privacy.html" --write-out '%{http_code}' "$policy")"
+          status="$(curl --silent --show-error --max-time 45 --output "$RUNNER_TEMP/frog-privacy.html" --write-out '%{http_code}' "$policy")"
           test "$status" = 200
-          grep -Fq 'Privacy Policy — Frog Dissection' "$RUNNER_TEMP/frog-privacy.html"
-          grep -Fq 'rameshgascngl@gmail.com' "$RUNNER_TEMP/frog-privacy.html"
+          diff --strip-trailing-cr privacy-policy.html "$RUNNER_TEMP/frog-privacy.html"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -102,7 +101,7 @@ jobs:
           unsigned=native-android/app/build/outputs/apk/release/app-release-unsigned.apk
           test -s "$unsigned"
           mkdir -p "$RUNNER_TEMP/frog-indus"
-          signed="$RUNNER_TEMP/frog-indus/Frog-Dissection-v2.0.6-signed.apk"
+          signed="$RUNNER_TEMP/frog-indus/Frog-Dissection-v2.0.7-signed.apk"
           "$bt/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
           "$bt/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$signed" "$aligned"
           "$bt/apksigner" verify --verbose --print-certs "$signed" > "$RUNNER_TEMP/frog-cert.txt"
@@ -118,7 +117,7 @@ jobs:
           assert 'CN=Android Debug' not in cert, 'Debug certificate rejected'
           badging=(tmp/'frog-badging.txt').read_text()
           assert "name='org.gasczoology.frogdissection.nativeapp'" in badging, 'Package mismatch'
-          assert "versionCode='20006'" in badging and "versionName='2.0.6'" in badging, 'Version mismatch'
+          assert "versionCode='20007'" in badging and "versionName='2.0.7'" in badging, 'Version mismatch'
           assert 'application-debuggable' not in badging, 'Debuggable APK rejected'
           PY
           sha256sum "$signed" > "$RUNNER_TEMP/frog-indus/SHA256.txt"
@@ -126,9 +125,9 @@ jobs:
       - name: Upload verified signed candidate only
         uses: actions/upload-artifact@v4
         with:
-          name: Frog-Dissection-v2.0.6-Signed-Indus-Candidate
+          name: Frog-Dissection-v2.0.7-Signed-Indus-Candidate
           path: |
-            ${{ runner.temp }}/frog-indus/Frog-Dissection-v2.0.6-signed.apk
+            ${{ runner.temp }}/frog-indus/Frog-Dissection-v2.0.7-signed.apk
             ${{ runner.temp }}/frog-indus/SHA256.txt
             ${{ runner.temp }}/frog-indus/frog-cert.txt
             ${{ runner.temp }}/frog-indus/frog-badging.txt
