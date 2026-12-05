@@ -6,7 +6,11 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.PatternMatcher
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.semantics.SemanticsActions
@@ -85,10 +89,16 @@ class NativeUiAcceptanceTest {
     }
 
     @Test fun calibratedPhotoCanBeAdjustedWithoutPixelPerfectTouch() {
-        composeRule.onNodeWithText("Calibrate pin").performScrollTo().performClick()
-        composeRule.onNodeWithText("Precision pin adjustment").assertExists()
-        composeRule.onNodeWithText("Move right").performScrollTo().performClick()
-        composeRule.onNodeWithText("Move up").performScrollTo().performClick()
+        val dissection = composeRule.onNodeWithTag("Dissection content")
+        dissection.performScrollToNode(hasText("Calibrate pin"))
+        composeRule.onNodeWithText("Calibrate pin").performClick()
+
+        dissection.performScrollToNode(hasTestTag("Pin adjustment directions"))
+        val directions = composeRule.onNodeWithTag("Pin adjustment directions")
+        for (label in listOf("Move right", "Move up")) {
+            directions.performScrollToNode(hasText(label))
+            composeRule.onNodeWithText(label).performScrollTo().performClick()
+        }
     }
 
     @Test fun allFiveAnatomicalLayersHaveNativeSelection() {

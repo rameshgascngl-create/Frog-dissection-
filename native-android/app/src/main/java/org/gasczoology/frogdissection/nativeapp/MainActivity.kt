@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -272,7 +273,7 @@ private fun NativeFrogLab() {
     ) { contentPadding ->
         when (tab) {
             0 -> LazyColumn(
-                Modifier.fillMaxSize().padding(contentPadding),
+                Modifier.fillMaxSize().padding(contentPadding).testTag("Dissection content"),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
@@ -398,7 +399,10 @@ private fun NativeFrogLab() {
                                     fontSize = 11.sp, color = Muted)
                                 Text("Tap the photograph or use accessible step buttons (10 coordinate units).",
                                     fontSize = 11.sp, color = Muted, lineHeight = 16.sp)
-                                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                LazyRow(
+                                    modifier = Modifier.testTag("Pin adjustment directions"),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
                                     items(listOf(
                                         Triple("Move left", -10f, 0f),
                                         Triple("Move right", 10f, 0f),
