@@ -1,0 +1,136 @@
+name: Frog Dissection signed Indus candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      keystore_secret:
+        description: Existing Frog release keystore Base64 secret NAME (not value)
+        required: true
+        type: string
+      store_password_secret:
+        description: Existing keystore password secret NAME
+        required: true
+        type: string
+      key_alias_secret:
+        description: Existing key alias secret NAME
+        required: true
+        type: string
+      key_password_secret:
+        description: Existing key password secret NAME
+        required: true
+        type: string
+      previous_cert_sha256:
+        description: SHA-256 of certificate on last submitted release APK
+        required: true
+        type: string
+      previous_version_code:
+        description: versionCode of last submitted APK
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frog-indus-signed-candidate
+  cancel-in-progress: false
+
+jobs:
+  signed-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8db9a17f6dd7446b466b7d23163e2c602c8c8a13
+          persist-credentials: false
+      - name: Validate release continuity and public policy
+        env:
+          PREVIOUS_VERSION: ${{ inputs.previous_version_code }}
+          PREVIOUS_CERT: ${{ inputs.previous_cert_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          n=os.environ['PREVIOUS_VERSION']
+          assert re.fullmatch(r'[0-9]{1,10}', n) and 0 < int(n) < 20006, 'Previous version must be smaller than 20006'
+          fingerprint=os.environ['PREVIOUS_CERT'].replace(':','').lower()
+          assert re.fullmatch(r'[a-f0-9]{64}', fingerprint), 'Supply the previous release certificate SHA-256'
+          PY
+          policy='https://rameshgascngl-create.github.io/Frog-dissection-/privacy-policy.html'
+          status="$(curl --silent --show-error --location --max-time 45 --output "$RUNNER_TEMP/frog-privacy.html" --write-out '%{http_code}' "$policy")"
+          test "$status" = 200
+          grep -Fq 'Privacy Policy — Frog Dissection' "$RUNNER_TEMP/frog-privacy.html"
+          grep -Fq 'rameshgascngl@gmail.com' "$RUNNER_TEMP/frog-privacy.html"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Install Android SDK
+        run: |
+          set -euo pipefail
+          sdk="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          "$sdk" --install "platforms;android-36" "build-tools;36.0.0"
+      - name: Copy offline anatomical photographs
+        run: |
+          set -euo pipefail
+          cp "frog external.jpg" "frog muscle.jpg" "frog viscera.jpg" "frog heart.jpg" "Internal deep male.avif" "Internal deep female.avif" native-android/app/src/main/assets/
+      - name: Test and compile non-debug release
+        working-directory: native-android
+        run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Sign with original release key and enforce certificate continuity
+        env:
+          KEYSTORE_B64: ${{ secrets[inputs.keystore_secret] }}
+          STORE_PASSWORD: ${{ secrets[inputs.store_password_secret] }}
+          KEY_ALIAS: ${{ secrets[inputs.key_alias_secret] }}
+          KEY_PASSWORD: ${{ secrets[inputs.key_password_secret] }}
+          PREVIOUS_CERT: ${{ inputs.previous_cert_sha256 }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing existing Frog signing secret for $name"; exit 1; }
+          done
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/frog-release-XXXXXX.jks")"
+          aligned="$RUNNER_TEMP/frog-release-aligned.apk"
+          trap 'rm -f "$key" "$aligned"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          unsigned=native-android/app/build/outputs/apk/release/app-release-unsigned.apk
+          test -s "$unsigned"
+          mkdir -p "$RUNNER_TEMP/frog-indus"
+          signed="$RUNNER_TEMP/frog-indus/Frog-Dissection-v2.0.6-signed.apk"
+          "$bt/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
+          "$bt/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$signed" "$aligned"
+          "$bt/apksigner" verify --verbose --print-certs "$signed" > "$RUNNER_TEMP/frog-cert.txt"
+          "$bt/zipalign" -c -P 16 4 "$signed"
+          "$bt/aapt" dump badging "$signed" > "$RUNNER_TEMP/frog-badging.txt"
+          python3 - <<'PY'
+          import os, pathlib, re
+          tmp=pathlib.Path(os.environ['RUNNER_TEMP'])
+          cert=(tmp/'frog-cert.txt').read_text()
+          expected=os.environ['PREVIOUS_CERT'].replace(':','').lower()
+          matches=re.findall(r'^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-fA-F:]+)\s*$',cert,re.M)
+          assert len(matches)==1 and matches[0].replace(':','').lower()==expected, 'Signing certificate does not match previously submitted release'
+          assert 'CN=Android Debug' not in cert, 'Debug certificate rejected'
+          badging=(tmp/'frog-badging.txt').read_text()
+          assert "name='org.gasczoology.frogdissection.nativeapp'" in badging, 'Package mismatch'
+          assert "versionCode='20006'" in badging and "versionName='2.0.6'" in badging, 'Version mismatch'
+          assert 'application-debuggable' not in badging, 'Debuggable APK rejected'
+          PY
+          sha256sum "$signed" > "$RUNNER_TEMP/frog-indus/SHA256.txt"
+          cp "$RUNNER_TEMP/frog-cert.txt" "$RUNNER_TEMP/frog-badging.txt" "$RUNNER_TEMP/frog-indus/"
+      - name: Upload verified signed candidate only
+        uses: actions/upload-artifact@v4
+        with:
+          name: Frog-Dissection-v2.0.6-Signed-Indus-Candidate
+          path: |
+            ${{ runner.temp }}/frog-indus/Frog-Dissection-v2.0.6-signed.apk
+            ${{ runner.temp }}/frog-indus/SHA256.txt
+            ${{ runner.temp }}/frog-indus/frog-cert.txt
+            ${{ runner.temp }}/frog-indus/frog-badging.txt
+          if-no-files-found: error
+          retention-days: 14
