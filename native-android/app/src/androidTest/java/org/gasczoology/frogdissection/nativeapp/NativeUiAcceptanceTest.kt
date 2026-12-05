@@ -16,6 +16,23 @@ import org.junit.runner.RunWith
 class NativeUiAcceptanceTest {
     @get:Rule val composeRule = createAndroidComposeRule<MainActivity>()
 
+    @Test fun privacyPolicyIsAccessibleFromEveryTab() {
+        composeRule.onNodeWithText("தமிழ்").performClick()
+        for (tab in listOf("Dissection", "Quiz", "Glossary")) {
+            composeRule.onNodeWithText(tab).performClick()
+            composeRule.onNodeWithText("Info").performClick()
+            composeRule.onNodeWithText("Privacy Policy").assertExists()
+            composeRule.onNodeWithText("Open Privacy Policy in Browser").assertExists()
+            composeRule.onNodeWithText("Alternative policy link (GitHub)").assertExists()
+            composeRule.onNodeWithText(PRIVACY_POLICY_URL).assertExists()
+            composeRule.onNodeWithText("Close").performClick()
+        }
+        composeRule.onNodeWithText("EN").performClick()
+        composeRule.onNodeWithText("தகவல்").performClick()
+        composeRule.onNodeWithText("இணையத்தில் கொள்கையைத் திறக்க").assertExists()
+        composeRule.onNodeWithText("மூடு").performClick()
+    }
+
     @Test fun dissectionQuizAndGlossaryNavigateWithoutWebView() {
         composeRule.onNodeWithText("Anatomical plates").assertExists()
         composeRule.onNodeWithText("Quiz").performClick()
