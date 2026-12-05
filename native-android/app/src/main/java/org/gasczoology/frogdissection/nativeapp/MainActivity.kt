@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Bundle
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.content.SharedPreferences
@@ -148,15 +149,23 @@ private fun NativeFrogLab() {
     var incised by rememberSaveable { mutableStateOf(false) }
     var exerciseExpanded by rememberSaveable { mutableStateOf(false) }
     var retracted by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    var showInfo by rememberSaveable { mutableStateOf(false) }
     var showPrivacy by rememberSaveable { mutableStateOf(false) }
     var privacyLinkError by remember { mutableStateOf(false) }
-    val openPrivacyPolicy: (String) -> Unit = { url ->
-        privacyLinkError = runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+    val privacyPolicyLabel = if (showTamil) "தனியுரிமைக் கொள்கை" else "Privacy Policy"
+    val closeLabel = if (showTamil) "மூடு" else "Close"
+    val openPrivacyPolicy: () -> Unit = {
+        privacyLinkError = try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)).apply {
                 addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             })
-        }.isFailure
+            false
+        } catch (_: ActivityNotFoundException) {
+            true
+        } catch (_: SecurityException) {
+            true
+        }
     }
     val selectLayer: (Int) -> Unit = { number ->
         layer = number
@@ -170,36 +179,49 @@ private fun NativeFrogLab() {
         tool = guided.tool.replaceFirstChar { it.uppercase() }
     }
 
+    if (showInfo && !showPrivacy) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(if (showTamil) "தகவல்" else "Info") },
+            text = {
+                Button(
+                    onClick = { privacyLinkError = false; showPrivacy = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(privacyPolicyLabel)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text(closeLabel) }
+            }
+        )
+    }
+
     if (showPrivacy) {
         AlertDialog(
             onDismissRequest = { showPrivacy = false },
-            title = { Text(if (showTamil) "தனியுரிமைக் கொள்கை" else "Privacy Policy") },
+            title = { Text(privacyPolicyLabel) },
             text = {
                 Column(
                     Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Button(onClick = { openPrivacyPolicy(PRIVACY_POLICY_URL) },
+                    Button(onClick = openPrivacyPolicy,
                         modifier = Modifier.fillMaxWidth()) {
-                        Text(if (showTamil) "இணையத்தில் கொள்கையைத் திறக்க" else "Open Privacy Policy in Browser")
+                        Text(if (showTamil) "தனியுரிமைக் கொள்கையை உலாவியில் திறக்கவும்" else "Open Privacy Policy in Browser")
                     }
-                    OutlinedButton(onClick = { openPrivacyPolicy(PRIVACY_POLICY_FALLBACK_URL) },
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(if (showTamil) "மாற்று இணைய இணைப்பு (GitHub)" else "Alternative policy link (GitHub)")
-                    }
-                    Text(PRIVACY_POLICY_URL, color = Muted, fontSize = 11.sp)
                     if (privacyLinkError) {
                         Text(if (showTamil) "இணைய உலாவியைத் திறக்க முடியவில்லை. கீழே உள்ள கொள்கையைப் படிக்கலாம்."
                             else "Unable to open a browser. The complete offline policy is available below.",
                             color = Amber, fontSize = 12.sp)
                     }
                     HorizontalDivider()
-                    Text(PRIVACY_DISCLOSURE.trimIndent(), fontSize = 13.sp, lineHeight = 19.sp)
+                    Text(PRIVACY_DISCLOSURE, fontSize = 13.sp, lineHeight = 19.sp)
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showPrivacy = false }) {
-                    Text(if (showTamil) "மூடு" else "Close")
+                    Text(closeLabel)
                 }
             }
         )
@@ -222,7 +244,7 @@ private fun NativeFrogLab() {
                         Text("Native Zoology Lab", fontSize = 10.sp, color = Muted,
                             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
-                    TextButton(onClick = { privacyLinkError = false; showPrivacy = true }) {
+                    TextButton(onClick = { showInfo = true }) {
                         Text(if (showTamil) "தகவல்" else "Info", fontSize = 11.sp,
                             maxLines = 1, softWrap = false)
                     }
@@ -493,7 +515,7 @@ private fun NativeFrogLab() {
                     Text("Scientific review pending for photographic marker positions and image licences.",
                         color = Muted, fontSize = 11.sp)
                     TextButton(onClick = { privacyLinkError = false; showPrivacy = true }) {
-                        Text(if (showTamil) "தனியுரிமைக் கொள்கை" else "Privacy Policy", fontSize = 12.sp)
+                        Text(privacyPolicyLabel, fontSize = 12.sp)
                     }
                 }
             }
