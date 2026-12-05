@@ -42,7 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 1f1d68c5d850d9fa9fffd8996434859001da3bfd
+          ref: 203c0107ed78c75a315c4264b0821ebca51020ab
           persist-credentials: false
       - name: Validate release continuity and public policy
         env:
